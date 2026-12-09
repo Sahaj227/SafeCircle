@@ -1,0 +1,1 @@
+const emulatorProjectId = 'demo-safecircle';
