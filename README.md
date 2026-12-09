@@ -28,6 +28,8 @@ firebase emulators:start --only auth,firestore,functions --project demo-safecirc
 
 The Emulator Suite UI is at `http://localhost:4000`. The health check at `http://localhost:5001/demo-safecircle/us-central1/health` returns `{"status":"ok"}`. Rebuild `functions/` after editing TypeScript or run `npm --prefix functions run build -- --watch` in a second terminal.
 
+For the AI callable, configure the Gemini key only as a Firebase Secret Manager secret (`firebase functions:secrets:set GEMINI_API_KEY`) before deployment. The callable uses the server-side `GEMINI_MODEL` setting when present and otherwise defaults to `gemini-2.5-flash`. Run backend checks with `npm --prefix functions test`.
+
 To connect the app, start the emulators first and run the app in debug mode.
 
 ```sh
