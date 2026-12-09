@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Use the microphone when you enable speech input during an active SafeCircle alert.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turn speech into a draft you can review before sharing with assigned responders.</string>
+	<key>FirebaseMessagingAutoInitEnabled</key>
+	<false/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SafeCircle uses your location when you choose to share a fix, search nearby, or enable updates during a journey.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SafeCircle uses the camera to scan safe-place QR codes.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

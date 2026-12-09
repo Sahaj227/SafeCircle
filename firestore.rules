@@ -1,9 +1,47 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() {
+      return request.auth != null;
+    }
+    function owner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    function assignedResponder(incident) {
+      let responder = get(/databases/$(database)/documents/responders/$(request.auth.uid));
+      return request.auth.uid in incident.assignedResponderIds
+        && responder.data.isVerified == true && responder.data.isOptedIn == true;
+    }
+    function canReadIncident(incident) {
+      return signedIn() && (incident.userId == request.auth.uid || assignedResponder(incident));
+    }
+    match /users/{uid} {
+      allow get: if owner(uid);
+      match /emergency_contacts/{id} {
+        allow read: if owner(uid);
+      }
+    }
+    match /responders/{uid} {
+      allow get: if owner(uid);
+    }
+    match /active_incidents/{uid} {
+      allow get: if owner(uid);
+    }
+    match /incidents/{id} {
+      allow get: if canReadIncident(resource.data);
+      allow list: if owner(resource.data.userId);
+      match /incident_events/{eventId} {
+        allow read: if canReadIncident(get(/databases/$(database)/documents/incidents/$(id)).data);
+      }
+    }
+    match /notifications/{id} {
+      allow read: if owner(resource.data.recipientId);
+    }
+    match /journeys/{id} {
+      allow read: if owner(resource.data.userId);
+    }
+    match /active_journeys/{uid} {
+      allow get: if owner(uid);
     }
   }
 }

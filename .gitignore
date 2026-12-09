@@ -49,6 +49,7 @@ app.*.map.json
 .env.*
 !.env.example
 .secret.local
+/android/secrets.properties
 .firebase/
 .firebaserc
 google-services.json

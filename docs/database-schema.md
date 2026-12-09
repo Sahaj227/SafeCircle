@@ -1,19 +1,23 @@
-# Firestore schema
+# Firestore schema and access
 
-This is the proposed schema for the four workstreams. Document IDs named in a path map to the corresponding Dart `id` or `userId` field. Store server-managed times as Firestore timestamps. Optional values may be absent or null and adapters should handle both.
+Clients use Firebase callable Functions for mutations. Firestore reads are restricted by owner or recipient. Functions write server timestamps for incident transitions, journey events and notification outcomes.
 
-| Collection and document | Starter fields | Access design |
-| --- | --- | --- |
-| `users/{uid}` | `displayName`, `preferredLocale?` | Owner reads and changes allowed profile fields. The UID comes from Firebase Auth. |
-| `users/{uid}/emergency_contacts/{contactId}` | `name`, `phoneNumber` | Owner access. Authorized backend code can read contacts for notification delivery. |
-| `responders/{uid}` | `isAvailable` | Responder can change their availability after approval. Backend manages eligibility and assignments. |
-| `incidents/{incidentId}` | `userId`, `status`, `location`, `createdAt`, `acknowledgedBy?`, `assignedResponderIds`, `requestId` | Owner and assigned responders may read. Cloud Functions own creation, status changes and assignments. |
-| `incidents/{incidentId}/incident_events/{eventId}` | `type`, `actorUserId`, `createdAt` | Same read scope as the incident. Backend appends history. |
-| `journeys/{journeyId}` | `userId`, `destinationLatitude`, `destinationLongitude`, `status`, `startedAt`, `checkInDueAt`, `lastCheckInAt?` | Owner may read. Backend validates state transitions and updates deadlines. |
-| `safe_places/{safePlaceId}` | `name`, `address`, `latitude`, `longitude` | Lookup returns approved locations. Backend manages listings and verification. |
-| `notifications/{notificationId}` | `recipientId`, `incidentId`, `type`, `createdAt` | Recipient may read. Backend creates records for delivery. |
-| `safety_reports/{reportId}` | Reserved for the community reporting feature | Keep access closed until that feature defines its fields and rules. |
+| Collection | Main fields and access |
+| --- | --- |
+| users/{uid} | displayName, email, phoneNumber, preferredLocale, emergencyInfo. Owner reads. |
+| users/{uid}/emergency_contacts/{id} | name, phoneNumber, optional accountEmail. Owner reads. Identity resolves linked verified Auth accounts for push. |
+| responders/{uid} | isOptedIn, isVerified, isAvailable. Only staff can change verification. Owner reads. |
+| responder_availability/{uid} | Private duty fix, capturedAt, consentExpiresAt and locationSharingConsented. One current point per responder. |
+| incidents/{id} | userId, type, status, requestId, optional location, locationAccuracy, locationSharingStatus, notification status and counts, responderAcknowledgementStatus, acknowledgedBy, assignedResponderIds, escalation deadline, transition timestamps. Owner and verified, opted-in assigned responders can read. |
+| incidents/{id}/incident_events/{eventId} | type, actorUserId, createdAt and optional count. Same scope as the incident. |
+| active_incidents/{uid} | Active incident ID. Owner reads; Functions enforce one open incident. |
+| journeys/{id} and active_journeys/{uid} | Destination, expected arrival, check-in deadlines, consent, state and latest foreground fix when consented. Owner reads. |
+| safe_places/{id} | Name, address, coordinates, optional type, approval flag, private QR digest and expiry. Public app reads go through the approved-listing callable. |
+| notifications/{id} | recipientId, reference, type, channel, status, createdAt, optional sentAt, deliveredAt and acknowledgedAt. Recipient reads. |
+| notification_devices/{uid} | Current FCM registration token. Function-only access. |
+| safety_reports/{id} | Author, private description and optional 0.01° coarse area, category, moderation status, moderator-supplied public description and timestamps. Public projections exclude private author and original text. |
+| request_limits/{key} | Private, per-user counters for operations such as SOS, report submission and AI requests. |
 
-The incident `location` map contains `latitude`, `longitude`, `capturedAt` and optional `accuracyMeters`. Status strings match the Dart enum names. An incident starts `open`, may become `acknowledged`, and may be `resolved` from either earlier state. A journey is `active` or `ended`.
+Incident status progresses through ACTIVE, NOTIFICATION_PENDING, NOTIFIED, ACKNOWLEDGED, RESOLVED and CLOSED. A user can resolve a pending incident before acknowledgement. An alert can also be acknowledged through the in-app inbox while a push is pending. Acknowledgement and confirmed receipt are recorded independently.
 
-For a retried SOS, enforce uniqueness of `requestId` per authenticated user in the backend. Each permitted transition writes an event and updates the incident in one transaction. Keep push tokens and other delivery data private to the owning account and delivery service.
+Retain the nested contact and incident-event paths from the starter. The SOS lifecycle uses the six uppercase states. Coordinates in the original fix use latitude, longitude, capturedAt and optional accuracyMeters. Location withdrawal and resolution remove the precise incident fix. Ended journeys clear their latest location. For a live Firestore project, configure TTL on responder_availability.consentExpiresAt to clean up expired duty records.

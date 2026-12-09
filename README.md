@@ -1,59 +1,95 @@
 # SafeCircle
 
-Flutter for Android and iOS, with Firebase Cloud Functions in TypeScript. The starter opens a development screen and provides feature folders and interfaces for four parallel workstreams.
+SafeCircle coordinates an SOS across a user's trusted contacts and verified nearby responders. The app shows dispatch, confirmed receipt, responder acknowledgement and closure as separate events.
 
-## Run the Flutter starter
+## SOS, live location and responder maps
 
-Install Flutter 3.44 or later and set up an Android emulator or an iOS Simulator. Android requires API 24 or later. iOS development requires macOS and Xcode, and the app targets iOS 15 or later. [Flutter setup](https://docs.flutter.dev/install)
+On Home, tap **Show my location** to view your own position. Turn on **Share live location** before raising an alert to send the latest fix and update it while the active alert screen is in the foreground. Assigned verified responders see the alert marker, callback number, name and any situation update you share. The screen hides the route when the shared location is withdrawn and refreshes it as the destination moves.
 
-```sh
-flutter doctor
-flutter pub get
-flutter run
-```
+The situation assistant asks short questions in English or Hindi. **Enable microphone for 2 minutes** uses on-device Android speech recognition where supported. Review the resulting draft and tap **Share reviewed update** to send text to assigned responders. Leaving the screen, backgrounding or resolving the alert stops listening. Typed updates work when private speech recognition is unavailable.
 
-The default run starts without a Firebase account. Use `flutter analyze` and `flutter test` to check changes.
+### Android and Google Maps setup
 
-On Windows, if Kotlin reports `different roots`, set `PUB_CACHE` to a directory on the same drive as the checkout and rerun `flutter pub get`.
+1. Save the Android registration file for `org.safecircle.safecircle` as `android/app/google-services.json`. The Google Services plugin reads it automatically when present.
+2. Save `MAPS_API_KEY=your_key` in `android/secrets.properties`. Restrict this key to Maps SDK for Android, the app package and the signing certificate's SHA-1. Both local configuration files are ignored by Git.
+3. Enable Routes API in Google Cloud and add a separate backend-only key with `firebase functions:secrets:set GOOGLE_ROUTES_API_KEY --project YOUR_PROJECT_ID`. For Gemini, set `GEMINI_API_KEY` in the same way. Deploy the Functions and Firestore rules for that project.
+4. Build a Firebase-connected test APK with `flutter build apk --debug`. Responders need the verified role, an on-duty location and permission for push alerts. **Draw driving route** requests the responder's current position and plots the Google Routes result. **Open Google Maps** opens directions when the route service is unavailable.
 
-## Run the Firebase emulators
+An emulator build uses the local Firebase services below. Google map tiles still require the Android Maps key. The demo avoids real FCM, Routes API and Gemini traffic.
 
-Use Node.js 22, the Firebase CLI, and JDK 21 or later for the Firestore emulator. Run these commands from the repository root. [Firebase Emulator Suite setup](https://firebase.google.com/docs/emulator-suite/install_and_configure)
+## Run the Android demo
 
-```sh
+Use Flutter 3.44 or later, Node.js 22, Firebase CLI, and JDK 21 or later. Run these commands from the repository root.
+
+~~~sh
 npm --prefix functions ci
 npm --prefix functions run build
 firebase emulators:start --only auth,firestore,functions --project demo-safecircle
-```
+~~~
 
-The Emulator Suite UI is at `http://localhost:4000`. The health check at `http://localhost:5001/demo-safecircle/us-central1/health` returns `{"status":"ok"}`. Rebuild `functions/` after editing TypeScript or run `npm --prefix functions run build -- --watch` in a second terminal.
+In another terminal, start a device with Google Play services and run:
 
-To connect the app, start the emulators first and run the app in debug mode.
-
-```sh
+~~~sh
+flutter pub get
 flutter run --dart-define=SAFECIRCLE_FIREBASE_EMULATORS=true
-```
+~~~
 
-The Android emulator uses `10.0.2.2` and the iOS Simulator uses `localhost`. For local overrides, copy `.env.example` to `.env`, set the values, and run `flutter run --dart-define-from-file=.env`. Keep credentials server-side and use synthetic data in local emulators.
+The Android emulator uses the host at 10.0.2.2. The iOS Simulator uses localhost. For a different development host, pass SAFECIRCLE_FIREBASE_HOST using --dart-define. If Windows Kotlin reports different roots, use a PUB_CACHE on the checkout drive and run flutter pub get again.
 
-## Workstreams
+1. Create a local account with a synthetic email, then save its profile.
+2. On Home, select **Set up demo circle**. This adds a simulated trusted contact, an on-duty verified responder, a shared demo point and a safe place in the local Firebase emulators.
+3. Hold **Hold to alert**, or tap it and confirm. The incident shows live Firestore updates. Select **Simulate responder acknowledgement**, then **Mark resolved** and **Close incident**.
+4. Open **Message review** from Safety to format or translate a message. Review and approve the text before copying it. Use **Search near demo location** or **Verify demo QR** to check safe places.
+5. **Demo timers** runs any due escalation or journey steps. Deployed Functions use their Cloud Scheduler functions instead.
 
-| Person | Branch | Flutter ownership | Functions ownership |
-| --- | --- | --- | --- |
-| 1 | `feature/auth-profile` | `lib/features/auth/`, `lib/features/profile/` | `functions/src/identity/` |
-| 2 | `feature/emergency` | `lib/features/emergency/`, `lib/features/responder/` | `functions/src/emergency/` |
-| 3 | `feature/location` | `lib/features/location/`, `lib/features/journey/`, `lib/features/safe_places/` | `functions/src/location/` |
-| 4 | `feature/ai-notifications` | `lib/features/ai/`, `lib/core/services/notifications/`, integration | `functions/src/ai/`, `functions/src/notifications/` |
+The demo uses actual emulator Auth, Firestore and callable Functions with a simulated notification transport. AI uses deterministic fallback responses in demo mode. Email verification and reset links for local accounts appear in the Firebase Auth emulator output. The Emulator Suite UI is at http://localhost:4000.
 
-1. Start your assigned branch from the initial commit on `main`, for example `git switch -c feature/auth-profile`.
-2. Implement your workstream behind the Dart interfaces in your feature folders. Develop with fakes and write feature tests in the matching `test/` folder.
-3. Review shared model and API changes with the people who use them. Person 4 coordinates routing, Firebase setup and function exports.
-4. Open a pull request to `main` when your feature checks pass.
+To build a demo APK, run `flutter build apk --debug --dart-define=SAFECIRCLE_FIREBASE_EMULATORS=true`. The APK uses the Android emulator's host alias. For local device testing on Windows, if Gradle's Kotlin cache blocks the Flutter build after moving the package cache onto the checkout drive, use the following PowerShell commands from the repository root.
 
-## Team agreements
+~~~powershell
+$demo = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('SAFECIRCLE_FIREBASE_EMULATORS=true'))
+Push-Location android
+.\gradlew.bat --no-daemon '-Pkotlin.incremental=false' '-Pkotlin.compiler.execution.strategy=in-process' '-Ptarget-platform=android-arm64,android-x64' "-Pdart-defines=$demo" :app:assembleDebug
+Pop-Location
+~~~
 
-- [Architecture](docs/architecture.md)
-- [Proposed Firestore schema](docs/database-schema.md)
-- [Dart and Firebase API contracts](docs/api-contracts.md)
+The output is `build/app/outputs/flutter-apk/app-debug.apk`.
 
-Source folders use `.gitkeep` where implementation is pending. `assets/images/`, `assets/icons/` and `assets/animations/` are ready for real assets. Add assets to `pubspec.yaml` when the app first uses them.
+## Live project configuration
+
+Live Android onboarding stores name, email and callback number in app-private
+preferences. Enable the **Anonymous** provider in Firebase Authentication so
+the APK can obtain a UID without a password. When the user raises an SOS, only
+their name and callback number are sent with the alert. Location requires
+separate consent. The entered email stays on the device.
+
+Responder access still requires staff verification, opt-in and an on-duty fix.
+Profile setup can be tested before deploying Firestore rules and Functions.
+Live SOS tracking, push delivery and in-app routing require that deployment
+and a second device with an assigned responder.
+
+- Set up Firebase for Android package org.safecircle.safecircle and create the default Firestore database for incidents. Copy .env.example to a local ignored .env and enter the four Firebase client values generated by FlutterFire, then use flutter run --dart-define-from-file=.env. Platform-native Firebase configuration also works when the Android Google Services plugin or the iOS Firebase configuration is installed.
+- Install the project's native FCM configuration and enable push on the device. iOS also needs the app's APNs capabilities and Firebase APNs credentials. SafeCircle sends trusted-contact pushes to linked, verified SafeCircle accounts. Phone numbers are contact data and do not activate SMS delivery.
+- Set a server secret using firebase functions:secrets:set GEMINI_API_KEY --project YOUR_PROJECT_ID. Functions bind the secret for Gemini. GEMINI_MODEL can override the default in the Functions environment. SAFECIRCLE_ESCALATION_SECONDS sets the first escalation threshold.
+- Deploy Functions and Firestore rules to the intended project after configuring its credentials and billing. Assign the safeCircleAdmin custom claim through a trusted Firebase Admin operator. Use the staff callables to verify responders, publish safe places and moderate reports.
+- Configure Android release signing for external distribution and verify real-device FCM before using a live build. Use approved synthetic test data for integration checks.
+
+## Verify locally
+
+~~~sh
+flutter pub get
+dart format lib test
+flutter analyze lib test
+flutter test
+npm --prefix functions ci
+npm --prefix functions test
+firebase emulators:exec --only auth,firestore,functions --project demo-safecircle "node --test functions/test/*.test.cjs functions/src/location/test/*.test.cjs"
+~~~
+
+The last command runs the authenticated SOS acceptance test and the Firestore adapter test against the emulators. Build Functions first. Use flutter test --dart-define=CAPTURE_UI=true to render the fixture screens into build/screen-check.
+
+## Integration references
+
+- [Architecture and module ownership](docs/architecture.md)
+- [Firestore schema and access model](docs/database-schema.md)
+- [Callable API contracts](docs/api-contracts.md)

@@ -1,5 +1,3 @@
-enum IncidentEventType { created, acknowledged, resolved }
-
 class IncidentEvent {
   const IncidentEvent({
     required this.id,
@@ -11,7 +9,7 @@ class IncidentEvent {
 
   final String id;
   final String incidentId;
-  final IncidentEventType type;
+  final String type;
   final String actorUserId;
-  final DateTime createdAt;
+  final DateTime? createdAt;
 }
