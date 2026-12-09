@@ -2,6 +2,28 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'preferredLocale'])
+        && request.resource.data.displayName is string
+        && (!('preferredLocale' in request.resource.data)
+          || request.resource.data.preferredLocale is string);
+
+      match /emergency_contacts/{contactId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['name', 'phoneNumber'])
+          && request.resource.data.keys().hasAll(['name', 'phoneNumber'])
+          && request.resource.data.name is string
+          && request.resource.data.phoneNumber is string;
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
